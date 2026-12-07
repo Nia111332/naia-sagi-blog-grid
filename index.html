@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Articles du blog Naia-Sagi">
+  <title>Blog — Naia-Sagi</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="site-shell">
+    <header class="grid-header">
+      <div class="language-switch" role="group" aria-label="Langue">
+        <button class="language-button active" data-lang="fr" aria-pressed="true">FR</button>
+        <button class="language-button" data-lang="en" aria-pressed="false">ENG</button>
+      </div>
+      <nav id="category-nav" class="category-nav" aria-label="Rubriques"></nav>
+    </header>
+
+    <section class="results" aria-live="polite">
+      <div class="results-top">
+        <h1 id="section-title">Tous les articles</h1>
+        <p id="results-count" class="results-count"></p>
+      </div>
+      <div id="status" class="status">Chargement des articles…</div>
+      <div id="article-grid" class="article-grid"></div>
+      <nav id="pagination" class="pagination" aria-label="Pagination"></nav>
+    </section>
+    <footer class="grid-footer">Naia-Sagi</footer>
+  </main>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
