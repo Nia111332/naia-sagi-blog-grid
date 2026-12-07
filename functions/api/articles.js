@@ -86,6 +86,8 @@ async function buildArticles() {
       for (const item of candidates) {
         try {
           const html = await getText(item.url);
+          // Une page n'est un article que si elle porte la signature officielle.
+          if (!html.includes("*** Naia Sagi")) continue;
           const title = meta(html, "og:title") || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1] || item.title;
           const description = meta(html, "og:description") || meta(html, "description");
           all.push({
