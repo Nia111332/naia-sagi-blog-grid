@@ -29,7 +29,11 @@ function linksFrom(html, base) {
   let m;
   while ((m = re.exec(html))) {
     const href = abs(m[2], base), title = decode(m[4]);
-    if (!href || !title || !href.startsWith("https://www.naia-sagi.com/")) continue;
+    if (!href || !title) continue;
+    // Accepter le domaine avec ou sans www : Google Sites peut produire les deux formes.
+    let parsed;
+    try { parsed = new URL(href); } catch { continue; }
+    if (parsed.protocol !== "https:" || !["www.naia-sagi.com", "naia-sagi.com"].includes(parsed.hostname)) continue;
     if (/^(FR|ENG|All Posts|Tous les articles|Journal de bord|Découverte|Découvertes|Divagation|Divagations|Logbook|Discoveries|Musings)$/i.test(title)) continue;
     if (/google\.com|patreon\.com|contact|newsletter|about-me/i.test(href)) continue;
     if (href.replace(/\/$/,"") === base.replace(/\/$/,"")) continue;
@@ -100,8 +104,15 @@ async function buildArticles() {
       }
     }
   }
-  return [...new Map(all.map(a=>[a.lang+"|"+a.url,a])).values()]
-    .sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+  // Conserver la première rubrique qui a référencé l'article.
+  // Les rubriques sont parcourues dans l'ordre défini dans SOURCES ;
+  // un doublon ne doit pas écraser la rubrique initialement détectée.
+  const unique = new Map();
+  for (const article of all) {
+    const key = article.lang + "|" + article.url;
+    if (!unique.has(key)) unique.set(key, article);
+  }
+  return [...unique.values()].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
 }
 export async function onRequestGet({ request }) {
   const origin = request.headers.get("Origin") || "";
