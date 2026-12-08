@@ -79,21 +79,37 @@
     status.textContent = list.length ? "" : (state.lang === "fr" ? "Aucun article trouvé dans cette rubrique." : "No posts found in this category.");
     renderPagination(pages);
   }
-  async function load() {
+  let loading = false;
+  async function load(silent = false) {
+    if (loading) return;
+    loading = true;
     try {
-      const response = await fetch(cfg.API_URL, { headers: { "Accept": "application/json" } });
+      const response = await fetch(cfg.API_URL, {
+        headers: { "Accept": "application/json" },
+        cache: "no-store"
+      });
       if (!response.ok) throw new Error(`Erreur serveur (${response.status})`);
       const data = await response.json();
       state.articles = Array.isArray(data.articles) ? data.articles : [];
-      status.hidden = true; render();
+      status.hidden = true;
+      status.classList.remove("error");
+      render();
     } catch (err) {
-      status.hidden = false; status.classList.add("error");
-      status.textContent = "Les articles ne peuvent pas encore être chargés. Vérifiez le déploiement de la fonction Cloudflare.";
+      if (!silent || !state.articles.length) {
+        status.hidden = false;
+        status.classList.add("error");
+        status.textContent = "Les articles ne peuvent pas encore être chargés. Vérifiez le déploiement de la fonction Cloudflare.";
+      }
       console.error(err);
+    } finally {
+      loading = false;
     }
   }
   document.querySelectorAll(".language-button").forEach(btn => btn.addEventListener("click", () => {
     state.lang = btn.dataset.lang; state.category = "all"; state.page = 1; render();
   }));
-  renderLanguageButtons(); renderCategories(); load();
+  renderLanguageButtons(); renderCategories();
+  load();
+  // Refresh the catalogue every 10 seconds without interrupting an active request.
+  window.setInterval(() => load(true), 10000);
 })();
