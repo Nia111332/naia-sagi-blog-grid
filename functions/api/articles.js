@@ -1,7 +1,7 @@
 /*
- * Naia-Sagi Blog Grid — source des articles : catalogue Google Sites Naia Art00.
- * Chaque page de rubrique contient des fiches avec titre, date, description,
- * lien vers l'article original et image principale.
+ * Naia-Sagi Blog Grid — catalogue Google Sites Naia Art00.
+ * Chaque rubrique contient une section par fiche : Titre 1, Date,
+ * Auteur, Description, puis l'image et sa légende "Image principale".
  */
 const SOURCES = {
   fr: [
@@ -34,17 +34,31 @@ function absoluteUrl(value, base) {
   try { return new URL(value, base).href; } catch { return ""; }
 }
 
-function textAfterLabel(html, label) {
+// Google Sites places each field label in an H3 and its value in the next P.
+function fieldValue(section, label) {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const pattern = new RegExp(
     "<h3\\b[^>]*>[\\s\\S]*?" + escaped +
     "[\\s\\S]*?<\\/h3>\\s*<p\\b[^>]*>([\\s\\S]*?)<\\/p>", "i"
   );
-  const match = html.match(pattern);
+  const match = section.match(pattern);
   return match ? decode(match[1]) : "";
 }
 
-function parseDate(value, lang) {
+function titleAndUrl(section) {
+  // The actual article title is the linked value immediately after "Titre 1".
+  const pattern = /<h3\b[^>]*>[\s\S]*?Titre\s*1\s*:[\s\S]*?<\/h3>\s*<p\b[^>]*>([\s\S]*?)<\/p>/i;
+  const match = section.match(pattern);
+  if (!match) return null;
+  const link = match[1].match(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+  if (!link) return null;
+  const url = absoluteUrl(link[1], "https://www.naia-sagi.com/");
+  const title = decode(link[2]);
+  if (!/^https:\/\/(www\.)?naia-sagi\.com\//i.test(url) || !title) return null;
+  return { title, url };
+}
+
+function parseDate(value) {
   if (!value) return "";
   const months = {
     janvier:1, février:2, fevrier:2, mars:3, avril:4, mai:5, juin:6,
@@ -53,50 +67,48 @@ function parseDate(value, lang) {
     january:1, february:2, march:3, april:4, may:5, june:6,
     july:7, august:8, september:9, october:10, november:11, december:12
   };
-  let m = value.match(/(\d{1,2})\s+([A-Za-zÀ-ÿ]+)\s+(20\d{2})/i);
-  if (m) {
-    const month = months[m[2].toLowerCase()];
-    if (month) return m[3] + "-" + String(month).padStart(2,"0") + "-" + String(+m[1]).padStart(2,"0");
+  let match = value.match(/(\d{1,2})\s+([A-Za-zÀ-ÿ]+)\s+(20\d{2})/i);
+  if (match) {
+    const month = months[match[2].toLowerCase()];
+    if (month) return match[3] + "-" + String(month).padStart(2,"0") + "-" + String(+match[1]).padStart(2,"0");
   }
-  m = value.match(/([A-Za-z]+)\s+(\d{1,2}),?\s+(20\d{2})/i);
-  if (m) {
-    const month = months[m[1].toLowerCase()];
-    if (month) return m[3] + "-" + String(month).padStart(2,"0") + "-" + String(+m[2]).padStart(2,"0");
+  match = value.match(/([A-Za-z]+)\s+(\d{1,2}),?\s+(20\d{2})/i);
+  if (match) {
+    const month = months[match[1].toLowerCase()];
+    if (month) return match[3] + "-" + String(month).padStart(2,"0") + "-" + String(+match[2]).padStart(2,"0");
   }
-  m = value.match(/(20\d{2})-(\d{1,2})-(\d{1,2})/);
-  return m ? m[1] + "-" + String(+m[2]).padStart(2,"0") + "-" + String(+m[3]).padStart(2,"0") : "";
+  match = value.match(/(20\d{2})-(\d{1,2})-(\d{1,2})/);
+  return match ? match[1] + "-" + String(+match[2]).padStart(2,"0") + "-" + String(+match[3]).padStart(2,"0") : "";
 }
 
-function extractImage(section, pageHtml, pageUrl) {
-  // L'image principale est dans le bloc distinct portant le libellé "Image principale".
-  const imageBlock = section.match(/<h3\b[^>]*>[\s\S]*?Image principale[\s\S]*?<\/h3>[\s\S]*?<img\b[^>]*\bsrc=["']([^"']+)["']/i);
-  if (imageBlock) return absoluteUrl(imageBlock[1], pageUrl);
-  // Repli sur la métadonnée de la page, uniquement lorsqu'elle contient une seule fiche.
-  const og = pageHtml.match(/<meta\b[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i);
-  return og ? absoluteUrl(og[1], pageUrl) : "";
+function imageFrom(section, pageUrl) {
+  // In the published Google Sites HTML, the image comes BEFORE its caption.
+  // The caption is in the same section and says "Image principale : [article title]".
+  const caption = section.match(/Image\s+principale\s*:[\s\S]*?<\/h3>\s*<p\b[^>]*>([\s\S]*?)<\/p>/i);
+  const captionTitle = caption ? decode(caption[1]) : "";
+  const images = [...section.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["']/gi)].map(m => absoluteUrl(m[1], pageUrl));
+  if (!images.length) return "";
+
+  // A page section normally contains one article image. If several are present,
+  // keep the first image from this section, never the page-level og:image.
+  return images[0];
 }
 
-function parseSection(section, pageHtml, source, lang) {
-  const linkMatch = section.match(/<a\b[^>]*href=["'](https:\/\/www\.naia-sagi\.com\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
-  if (!linkMatch) return null;
+function parseSection(section, source, lang) {
+  const identity = titleAndUrl(section);
+  if (!identity) return null;
 
-  const url = absoluteUrl(linkMatch[1], source.url);
-  const title = decode(linkMatch[2]);
-  if (!url || !title) return null;
-
-  const dateText = textAfterLabel(section, "Date\\s*:");
-  const description = textAfterLabel(section, "Description\\s*:");
-  const image = extractImage(section, pageHtml, source.url);
-
+  const dateText = fieldValue(section, "Date\\s*:");
+  const description = fieldValue(section, "Description\\s*:");
   return {
     lang,
     categoryId: source.id,
     categoryLabel: source.label,
-    title,
-    date: parseDate(dateText, lang),
+    title: identity.title,
+    date: parseDate(dateText),
     description: description.split(/\s+/).slice(0, 50).join(" "),
-    image,
-    url
+    image: imageFrom(section, source.url),
+    url: identity.url
   };
 }
 
@@ -107,20 +119,18 @@ async function getText(url) {
 }
 
 function sectionsFrom(html) {
-  return [...html.matchAll(/<section\b[^>]*>[\s\S]*?<\/section>/gi)]
-    .map(match => match[0]);
+  return [...html.matchAll(/<section\b[^>]*>[\s\S]*?<\/section>/gi)].map(match => match[0]);
 }
 
 async function buildArticles() {
   const articles = [];
   const errors = [];
-
   for (const [lang, categories] of Object.entries(SOURCES)) {
     for (const source of categories) {
       try {
         const html = await getText(source.url);
         for (const section of sectionsFrom(html)) {
-          const article = parseSection(section, html, source, lang);
+          const article = parseSection(section, source, lang);
           if (article) articles.push(article);
         }
       } catch (error) {
@@ -129,13 +139,12 @@ async function buildArticles() {
     }
   }
 
-  // Déduplication par langue + URL : deux articles publiés le même jour restent distincts.
+  // Distinct articles published on the same day remain distinct.
   const unique = new Map();
   for (const article of articles) {
     const key = article.lang + "|" + article.url;
     if (!unique.has(key)) unique.set(key, article);
   }
-
   return {
     articles: [...unique.values()].sort((a, b) => (b.date || "").localeCompare(a.date || "")),
     errors
