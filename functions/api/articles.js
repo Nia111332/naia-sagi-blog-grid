@@ -123,7 +123,7 @@ function pairImages(records, pairs, images) {
           (!candidate || image.position > candidate.position)) candidate = image;
     }
     if (candidate) {
-      record.image = candidate.url;
+      record.image = "/api/image?url=" + encodeURIComponent(candidate.url);
       used.add(candidate.position);
     }
   }
