@@ -13,35 +13,46 @@ export async function onRequestGet() {
     if (!page.ok) return Response.json({ step: "catalogue", status: page.status });
 
     const html = await page.text();
-    const marker = "sitesv-images-rt";
-    const snippets = [];
-    let cursor = 0;
-
-    while (snippets.length < 5) {
-      const index = html.indexOf(marker, cursor);
-      if (index < 0) break;
-      snippets.push({
-        before: html.slice(Math.max(0, index - 350), index),
-        match: html.slice(index, index + 650)
+    const match = html.match(/<img\\b[^>]*\\bsrc=["']([^"']*sitesv-images-rt[^"']+)["']/i);
+    if (!match) {
+      return Response.json({
+        step: "image-not-found",
+        message: "Aucune balise image Google Sites n'a été trouvée."
       });
-      cursor = index + marker.length;
     }
 
-    const counts = {
-      imgTags: (html.match(/<img\\b/gi) || []).length,
-      imageBackgrounds: (html.match(/background-image/gi) || []).length,
-      imageUrlWords: (html.match(/imageUrl|image_url|imageUri|image_uri/gi) || []).length,
-      sitesvOccurrences: (html.match(/sitesv-images-rt/gi) || []).length,
-      escapedSitesvOccurrences: (html.match(/sitesv-images-rt/g) || []).length
-    };
+    const imageUrl = match[1].replace(/&amp;/g, "&");
+    const attempts = [];
+
+    for (const withReferer of [false, true]) {
+      try {
+        const headers = {
+          "User-Agent": "Mozilla/5.0 (compatible; NaiaSagiBlogGrid/1.0)",
+          "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
+        };
+        if (withReferer) headers["Referer"] = CATALOGUE_URL;
+
+        const response = await fetch(imageUrl, { headers, redirect: "follow" });
+        const contentType = response.headers.get("content-type") || "";
+        const buffer = await response.arrayBuffer();
+        attempts.push({
+          referer: withReferer,
+          status: response.status,
+          contentType,
+          bytesReceived: buffer.byteLength,
+          finalUrl: response.url
+        });
+      } catch (error) {
+        attempts.push({ referer: withReferer, error: String(error) });
+      }
+    }
 
     return Response.json({
-      step: "image-markup-inspection",
+      step: "cloudflare-image-fetch-test",
       catalogueStatus: page.status,
-      htmlLength: html.length,
-      counts,
-      snippets,
-      message: "Extraits limités autour des références d'images pour identifier leur format."
+      imageUrl,
+      attempts,
+      message: "Test de récupération côté Cloudflare, avec et sans en-tête Referer."
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return Response.json({ error: String(error) }, { status: 500 });
