@@ -11,50 +11,42 @@ export async function onRequestGet() {
     });
 
     if (!page.ok) {
-      return Response.json({ step: "catalogue", status: page.status }, { status: 200 });
+      return Response.json({ step: "catalogue", status: page.status });
     }
 
     const html = await page.text();
-    const match = html.match(/<img\\b[^>]*\\bsrc=["']([^"']*sitesv-images-rt[^"']+)["']/i);
-
-    if (!match) {
-      return Response.json({
-        step: "image-not-found",
-        message: "La page du catalogue a été chargée, mais aucune image sitesv-images-rt n'a été trouvée."
-      });
-    }
-
-    const imageUrl = match[1].replace(/&amp;/g, "&");
-    const results = {};
-
-    for (const [label, headers] of [
-      ["sans_referer", {
-        "User-Agent": "Mozilla/5.0 (compatible; NaiaSagiBlogGrid/1.0)",
-        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
-      }],
-      ["avec_referer", {
-        "User-Agent": "Mozilla/5.0 (compatible; NaiaSagiBlogGrid/1.0)",
-        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-        "Referer": CATALOGUE_URL
-      }]
-    ]) {
-      try {
-        const response = await fetch(imageUrl, { headers, redirect: "follow" });
-        results[label] = {
-          status: response.status,
-          contentType: response.headers.get("content-type") || "",
-          contentLength: response.headers.get("content-length") || ""
-        };
-      } catch (error) {
-        results[label] = { error: String(error) };
+    const tags = [...html.matchAll(/<img\\b[^>]*>/gi)].slice(0, 12).map(match => {
+      const tag = match[0];
+      const attrs = {};
+      for (const attr of ["src", "data-src", "data-original", "srcset"]) {
+        const found = tag.match(new RegExp("\\b" + attr + "=[\\\"']([^\\\"']+)", "i"));
+        if (found) attrs[attr] = found[1].slice(0, 500);
       }
-    }
+      return attrs;
+    }).filter(item => Object.keys(item).length);
+
+    const imageHostMatches = [...new Set(
+      [...html.matchAll(/https?:\\?\/\\?\/[^\\s"'<>]+/gi)]
+        .map(match => match[0].replace(/\\\\/g, "").replace(/&amp;/g, "&"))
+        .filter(url => /image|googleusercontent|gstatic|sitesv/i.test(url))
+        .map(url => {
+          try { return new URL(url).hostname; } catch { return ""; }
+        })
+        .filter(Boolean)
+    )].slice(0, 20);
+
+    const siteImageOccurrences = (html.match(/sitesv-images-rt/gi) || []).length;
 
     return Response.json({
+      step: "inspection",
       catalogueStatus: page.status,
-      imageHost: new URL(imageUrl).hostname,
-      tests: results,
-      note: "Diagnostic temporaire : aucun contenu d'image n'est conservé."
+      finalPageUrl: page.url,
+      htmlLength: html.length,
+      imageTagCount: (html.match(/<img\\b/gi) || []).length,
+      sampleImageTags: tags,
+      imageRelatedHosts: imageHostMatches,
+      sitesvImagesOccurrences: siteImageOccurrences,
+      message: "Inspection seulement : aucune image n'a été téléchargée."
     }, {
       headers: { "Cache-Control": "no-store" }
     });
