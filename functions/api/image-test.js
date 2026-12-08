@@ -10,46 +10,39 @@ export async function onRequestGet() {
       redirect: "follow"
     });
 
-    if (!page.ok) {
-      return Response.json({ step: "catalogue", status: page.status });
-    }
+    if (!page.ok) return Response.json({ step: "catalogue", status: page.status });
 
     const html = await page.text();
-    const tags = [...html.matchAll(/<img\\b[^>]*>/gi)].slice(0, 12).map(match => {
-      const tag = match[0];
-      const attrs = {};
-      for (const attr of ["src", "data-src", "data-original", "srcset"]) {
-        const found = tag.match(new RegExp("\\b" + attr + "=[\\\"']([^\\\"']+)", "i"));
-        if (found) attrs[attr] = found[1].slice(0, 500);
-      }
-      return attrs;
-    }).filter(item => Object.keys(item).length);
+    const marker = "sitesv-images-rt";
+    const snippets = [];
+    let cursor = 0;
 
-    const imageHostMatches = [...new Set(
-      [...html.matchAll(/https?:\\?\/\\?\/[^\\s"'<>]+/gi)]
-        .map(match => match[0].replace(/\\\\/g, "").replace(/&amp;/g, "&"))
-        .filter(url => /image|googleusercontent|gstatic|sitesv/i.test(url))
-        .map(url => {
-          try { return new URL(url).hostname; } catch { return ""; }
-        })
-        .filter(Boolean)
-    )].slice(0, 20);
+    while (snippets.length < 5) {
+      const index = html.indexOf(marker, cursor);
+      if (index < 0) break;
+      snippets.push({
+        before: html.slice(Math.max(0, index - 350), index),
+        match: html.slice(index, index + 650)
+      });
+      cursor = index + marker.length;
+    }
 
-    const siteImageOccurrences = (html.match(/sitesv-images-rt/gi) || []).length;
+    const counts = {
+      imgTags: (html.match(/<img\\b/gi) || []).length,
+      imageBackgrounds: (html.match(/background-image/gi) || []).length,
+      imageUrlWords: (html.match(/imageUrl|image_url|imageUri|image_uri/gi) || []).length,
+      sitesvOccurrences: (html.match(/sitesv-images-rt/gi) || []).length,
+      escapedSitesvOccurrences: (html.match(/sitesv-images-rt/g) || []).length
+    };
 
     return Response.json({
-      step: "inspection",
+      step: "image-markup-inspection",
       catalogueStatus: page.status,
-      finalPageUrl: page.url,
       htmlLength: html.length,
-      imageTagCount: (html.match(/<img\\b/gi) || []).length,
-      sampleImageTags: tags,
-      imageRelatedHosts: imageHostMatches,
-      sitesvImagesOccurrences: siteImageOccurrences,
-      message: "Inspection seulement : aucune image n'a été téléchargée."
-    }, {
-      headers: { "Cache-Control": "no-store" }
-    });
+      counts,
+      snippets,
+      message: "Extraits limités autour des références d'images pour identifier leur format."
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return Response.json({ error: String(error) }, { status: 500 });
   }
