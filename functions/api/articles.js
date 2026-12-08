@@ -1,7 +1,8 @@
 /*
  * Naia-Sagi Blog Grid — catalogue Google Sites Naia Art00.
- * Chaque rubrique contient une section par fiche : Titre 1, Date,
- * Auteur, Description, puis l'image et sa légende "Image principale".
+ * Le catalogue utilise des blocs texte et image séparés.
+ * Les champs sont lus dans les paires H3/P et l'image est associée
+ * grâce à sa légende "Image principale" / "Main Image".
  */
 const SOURCES = {
   fr: [
@@ -34,28 +35,10 @@ function absoluteUrl(value, base) {
   try { return new URL(value, base).href; } catch { return ""; }
 }
 
-// Google Sites places each field label in an H3 and its value in the next P.
-function fieldValue(section, label) {
-  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(
-    "<h3\\b[^>]*>[\\s\\S]*?" + escaped +
-    "[\\s\\S]*?<\\/h3>\\s*<p\\b[^>]*>([\\s\\S]*?)<\\/p>", "i"
-  );
-  const match = section.match(pattern);
-  return match ? decode(match[1]) : "";
-}
-
-function titleAndUrl(section) {
-  // The actual article title is the linked value immediately after "Titre 1".
-  const pattern = /<h3\b[^>]*>[\s\S]*?Titre\s*1\s*:[\s\S]*?<\/h3>\s*<p\b[^>]*>([\s\S]*?)<\/p>/i;
-  const match = section.match(pattern);
-  if (!match) return null;
-  const link = match[1].match(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
-  if (!link) return null;
-  const url = absoluteUrl(link[1], "https://www.naia-sagi.com/");
-  const title = decode(link[2]);
-  if (!/^https:\/\/(www\.)?naia-sagi\.com\//i.test(url) || !title) return null;
-  return { title, url };
+function normalize(value = "") {
+  return decode(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[’']/g, "'").replace(/[^a-z0-9]+/gi, " ")
+    .trim().toLowerCase();
 }
 
 function parseDate(value) {
@@ -81,45 +64,111 @@ function parseDate(value) {
   return match ? match[1] + "-" + String(+match[2]).padStart(2,"0") + "-" + String(+match[3]).padStart(2,"0") : "";
 }
 
-function imageFrom(section, pageUrl) {
-  // In the published Google Sites HTML, the image comes BEFORE its caption.
-  // The caption is in the same section and says "Image principale : [article title]".
-  const caption = section.match(/Image\s+principale\s*:[\s\S]*?<\/h3>\s*<p\b[^>]*>([\s\S]*?)<\/p>/i);
-  const captionTitle = caption ? decode(caption[1]) : "";
-  const images = [...section.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["']/gi)].map(m => absoluteUrl(m[1], pageUrl));
-  if (!images.length) return "";
-
-  // A page section normally contains one article image. If several are present,
-  // keep the first image from this section, never the page-level og:image.
-  return images[0];
+// Google Sites publishes each field as an H3 label followed by its value in a P.
+function readFieldPairs(html) {
+  const pairs = [];
+  const pattern = /<h3\b[^>]*>([\s\S]*?)<\/h3>\s*<p\b[^>]*>([\s\S]*?)<\/p>/gi;
+  for (const match of html.matchAll(pattern)) {
+    const label = decode(match[1]).replace(/\s*:\s*$/, "").trim();
+    pairs.push({
+      label,
+      valueHtml: match[2],
+      value: decode(match[2]),
+      position: match.index,
+      end: match.index + match[0].length
+    });
+  }
+  return pairs;
 }
 
-function parseSection(section, source, lang) {
-  const identity = titleAndUrl(section);
-  if (!identity) return null;
+function isTitleLabel(label) {
+  return /^(titre|title)\s*\d*$/i.test(label.trim());
+}
 
-  const dateText = fieldValue(section, "Date");
-  const description = fieldValue(section, "Description");
-  return {
-    lang,
-    categoryId: source.id,
-    categoryLabel: source.label,
-    title: identity.title,
-    date: parseDate(dateText),
-    description: description.split(/\s+/).slice(0, 50).join(" "),
-    image: imageFrom(section, source.url),
-    url: identity.url
-  };
+function isImageLabel(label) {
+  return /^(image\s+principale|main\s+image)$/i.test(label.trim());
+}
+
+function extractIdentity(valueHtml, pageUrl) {
+  const link = valueHtml.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+  if (!link) return null;
+  const url = absoluteUrl(link[1], pageUrl);
+  const title = decode(link[2]);
+  if (!/^https:\/\/(www\.)?naia-sagi\.com\//i.test(url) || !title) return null;
+  return { title, url };
+}
+
+function readImages(html, pageUrl) {
+  const images = [];
+  const pattern = /<img\b[^>]*\bsrc=["']([^"']+)["']/gi;
+  for (const match of html.matchAll(pattern)) {
+    const url = absoluteUrl(match[1], pageUrl);
+    if (url) images.push({ url, position: match.index });
+  }
+  return images;
+}
+
+function pairImages(records, pairs, images) {
+  const used = new Set();
+  for (const pair of pairs) {
+    if (!isImageLabel(pair.label) || !pair.value) continue;
+    const caption = normalize(pair.value);
+    const record = records.find(item => normalize(item.title) === caption);
+    if (!record) continue;
+
+    // The corresponding image is the closest preceding unused image in the page HTML.
+    let candidate = null;
+    for (const image of images) {
+      if (image.position < pair.position && !used.has(image.position) &&
+          (!candidate || image.position > candidate.position)) candidate = image;
+    }
+    if (candidate) {
+      record.image = candidate.url;
+      used.add(candidate.position);
+    }
+  }
+}
+
+function parseCataloguePage(html, source, lang) {
+  const pairs = readFieldPairs(html);
+  const images = readImages(html, source.url);
+  const records = [];
+
+  for (let i = 0; i < pairs.length; i++) {
+    const pair = pairs[i];
+    if (!isTitleLabel(pair.label)) continue;
+    const identity = extractIdentity(pair.valueHtml, "https://www.naia-sagi.com/");
+    if (!identity) continue;
+
+    const fields = {};
+    for (let j = i + 1; j < pairs.length && !isTitleLabel(pairs[j].label); j++) {
+      const field = pairs[j];
+      const key = field.label.toLowerCase().replace(/\s+/g, " ").trim();
+      if (/^date$/i.test(key)) fields.date = field.value;
+      else if (/^(auteur|author)$/i.test(key)) fields.author = field.value;
+      else if (/^description$/i.test(key)) fields.description = field.value;
+    }
+
+    records.push({
+      lang,
+      categoryId: source.id,
+      categoryLabel: source.label,
+      title: identity.title,
+      date: parseDate(fields.date || ""),
+      description: (fields.description || "").split(/\s+/).slice(0, 50).join(" "),
+      image: "",
+      url: identity.url
+    });
+  }
+
+  pairImages(records, pairs, images);
+  return records;
 }
 
 async function getText(url) {
   const response = await fetch(url, { headers: HEADERS, redirect: "follow" });
   if (!response.ok) throw new Error("HTTP " + response.status + " pour " + url);
   return response.text();
-}
-
-function sectionsFrom(html) {
-  return [...html.matchAll(/<section\b[^>]*>[\s\S]*?<\/section>/gi)].map(match => match[0]);
 }
 
 async function buildArticles() {
@@ -129,10 +178,7 @@ async function buildArticles() {
     for (const source of categories) {
       try {
         const html = await getText(source.url);
-        for (const section of sectionsFrom(html)) {
-          const article = parseSection(section, source, lang);
-          if (article) articles.push(article);
-        }
+        articles.push(...parseCataloguePage(html, source, lang));
       } catch (error) {
         errors.push({ source: source.url, message: String(error) });
       }
