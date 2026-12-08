@@ -98,8 +98,8 @@ function parseSection(section, source, lang) {
   const identity = titleAndUrl(section);
   if (!identity) return null;
 
-  const dateText = fieldValue(section, "Date\\s*:");
-  const description = fieldValue(section, "Description\\s*:");
+  const dateText = fieldValue(section, "Date");
+  const description = fieldValue(section, "Description");
   return {
     lang,
     categoryId: source.id,
