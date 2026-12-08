@@ -13,15 +13,27 @@ export async function onRequestGet() {
     if (!page.ok) return Response.json({ step: "catalogue", status: page.status });
 
     const html = await page.text();
-    const match = html.match(/<img\\b[^>]*\\bsrc=["']([^"']*sitesv-images-rt[^"']+)["']/i);
-    if (!match) {
+    const imageTags = html.match(/<img\b[^>]*>/gi) || [];
+    const imageTag = imageTags.find(tag => /sitesv-images-rt/i.test(tag));
+    if (!imageTag) {
       return Response.json({
         step: "image-not-found",
-        message: "Aucune balise image Google Sites n'a été trouvée."
-      });
+        imgTagCount: imageTags.length,
+        sitesvOccurrences: (html.match(/sitesv-images-rt/gi) || []).length,
+        nearbyMarkup: (() => {
+          const i = html.indexOf("sitesv-images-rt");
+          return i < 0 ? "" : html.slice(Math.max(0, i - 250), i + 700);
+        })(),
+        message: "Aucune balise img contenant l'adresse Google Sites n'a été détectée."
+      }, { headers: { "Cache-Control": "no-store" } });
     }
 
-    const imageUrl = match[1].replace(/&amp;/g, "&");
+    const srcMatch = imageTag.match(/\bsrc=["']([^"']+)["']/i);
+    if (!srcMatch) {
+      return Response.json({ step: "src-not-found", imageTag });
+    }
+
+    const imageUrl = srcMatch[1].replace(/&amp;/g, "&");
     const attempts = [];
 
     for (const withReferer of [false, true]) {
@@ -50,6 +62,7 @@ export async function onRequestGet() {
     return Response.json({
       step: "cloudflare-image-fetch-test",
       catalogueStatus: page.status,
+      imgTagCount: imageTags.length,
       imageUrl,
       attempts,
       message: "Test de récupération côté Cloudflare, avec et sans en-tête Referer."
