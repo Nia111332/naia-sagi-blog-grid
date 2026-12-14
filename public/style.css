@@ -23,7 +23,8 @@
   --accent-dark: #B22C07;
   --title-color: #B22C07;
   --category-color: #54230D;
-  --read-color: #632703;
+  --read-color: #351306;
+  --read-hover-color: #241006;
   --radius: 20px;
 }
 * { box-sizing: border-box; }
@@ -66,7 +67,7 @@ h1 { margin: 0; font: 700 clamp(24px, 3vw, 32px) "Comic Neue Sans ID", sans-seri
 .card-date { color: var(--muted); font-size: 13px; margin: 0 16px 11px; }
 .card-description { color: #625d68; font-size: 14px; line-height: 1.65; margin: 0 16px 13px; }
 .read-link { display: inline-flex; align-items: center; justify-content: center; color: #fff; background: var(--read-color); font-family: "Comic Neue Sans ID", sans-serif; font-size: 15px; font-weight: 700; text-decoration: none; margin: 0 16px; padding: 9px 20px; border-radius: 999px; transition: background .2s ease, transform .2s ease; }
-.read-link:hover { color: #fff; background: #4f1f02; text-decoration: none; transform: translateY(-1px); }
+.read-link:hover { color: #fff; background: var(--read-hover-color); text-decoration: none; transform: translateY(-1px); }
 .status { padding: 25px 0; color: var(--muted); font-size: 15px; }
 .status.error { color: #a33b43; }
 .pagination { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 36px 0 18px; }
