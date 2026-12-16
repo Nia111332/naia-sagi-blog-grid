@@ -6,14 +6,14 @@
  */
 const SOURCES = {
   fr: [
-    { id: "journal", label: "Journal de bord", url: "https://sites.google.com/view/naiaart00/fr/fr-journal-de-bord" },
-    { id: "discoveries", label: "Découvertes", url: "https://sites.google.com/view/naiaart00/fr/fr-d%C3%A9couvertes" },
-    { id: "divagations", label: "Divagations", url: "https://sites.google.com/view/naiaart00/fr/fr-divagations" }
+    { id: "journal", label: "Journal de bord", url: "https://sites.google.com/view/naiaart00/catalogue/GRID-blog/BLOG-gird/FR-blog/FR---Journal-de-bord-blog?authuser=0" },
+    { id: "discoveries", label: "Découvertes", url: "https://sites.google.com/view/naiaart00/catalogue/GRID-blog/BLOG-gird/FR-blog/FR---Decouvertes-blog?authuser=0" },
+    { id: "divagations", label: "Divagations", url: "https://sites.google.com/view/naiaart00/catalogue/GRID-blog/BLOG-gird/FR-blog/FR---Divagations-blog?authuser=0" }
   ],
   en: [
-    { id: "logbook", label: "Logbook", url: "https://sites.google.com/view/naiaart00/eng/eng-logbook" },
-    { id: "discoveries", label: "Discoveries", url: "https://sites.google.com/view/naiaart00/eng/eng-discoveries" },
-    { id: "musings", label: "Musings", url: "https://sites.google.com/view/naiaart00/eng/eng-musings" }
+    { id: "logbook", label: "Logbook", url: "https://sites.google.com/view/naiaart00/catalogue/GRID-blog/BLOG-gird/ENG-blog/ENG---Logbook-blog?authuser=0" },
+    { id: "discoveries", label: "Discoveries", url: "https://sites.google.com/view/naiaart00/catalogue/GRID-blog/BLOG-gird/ENG-blog/ENG---Discoveries-blog?authuser=0" },
+    { id: "musings", label: "Musings", url: "https://sites.google.com/view/naiaart00/catalogue/GRID-blog/BLOG-gird/ENG-blog/ENG---Musings-blog?authuser=0" }
   ]
 };
 
